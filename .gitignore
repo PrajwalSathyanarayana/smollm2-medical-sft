@@ -28,6 +28,8 @@ __pycache__/
 venv/
 env/
 
+claude.md
+
 # Environment variables / secrets
 .env
 *.pem
