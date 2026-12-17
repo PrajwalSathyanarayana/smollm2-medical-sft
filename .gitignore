@@ -30,6 +30,9 @@ env/
 
 claude.md
 
+# Personal project notes (decisions, write-up, session log), kept local
+docs/
+
 # Environment variables / secrets
 .env
 *.pem
