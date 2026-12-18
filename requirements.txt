@@ -7,3 +7,4 @@ jupyter
 ipykernel
 python-dotenv
 seaborn
+scikit-learn
