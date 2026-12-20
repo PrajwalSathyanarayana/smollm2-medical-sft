@@ -22,12 +22,12 @@ Five medical Q&A datasets are unified into a single Alpaca-style format:
 | MedQUAD | Parsed from GitHub XML (`abachaa/MedQuAD`) | 16,407 | Intent-typed NIH disease/condition Q&A |
 | MedMCQA | `openlifescienceai/medmcqa` | 182,822 | Medical entrance-exam multiple-choice questions |
 | ChatDoctor | `lavita/ChatDoctor-HealthCareMagic-100k` | ~112,156 | Real patient-doctor conversations |
-| PubMedQA | `qiaojin/PubMedQA` (`pqa_labeled`) | 1,000 | Biomedical research abstract Q&A (human-labeled subset) |
+| PubMedQA | `qiaojin/PubMedQA` (`pqa_labeled`, plus `pqa_artificial` for train) | 1,000 expert + 30,214 artificial | Biomedical research abstract Q&A |
 | MedQA USMLE | `GBaker/MedQA-USMLE-4-options` | 10,178 | US licensing-exam clinical vignettes |
 
 Notable data-quality decisions made during exploration:
 - **MedQUAD:** 65% of raw answers were empty due to copyright redaction (MedlinePlus Drug info and A.D.A.M. medical encyclopedia). These rows were dropped, leaving 16,407 usable disease-focused pairs.
-- **PubMedQA:** only the human-annotated `pqa_labeled` subset is used. The larger `pqa_artificial` subset (211K) was rejected for having auto-generated labels heavily skewed toward "yes" (~93%), and `pqa_unlabeled` has no decision labels.
+- **PubMedQA:** the 1,000 expert-labelled `pqa_labeled` rows give train, validation and the official test set. Exploration first rejected the larger `pqa_artificial` subset (211K) because its auto-generated labels are about 93% "yes". It was added back to train only, in a yes/no-balanced sample, after the PubMedQA paper showed it raises accuracy on the official test (BioBERT: 56.98% to 66.90%) and because 450 expert training rows are very few. `pqa_unlabeled` has no decision labels and is not used.
 
 ## Preprocessing
 
@@ -46,6 +46,38 @@ All preprocessing is in `notebooks/02_data_preprocessing.ipynb`, one section per
 - Targets are free text: "The correct answer is [option text]." followed by the explanation when there is one.
 - Result: train 146,226, validation 16,248, test 4,126.
 
+**ChatDoctor**
+- The replies were scraped from a website and anonymised, and both steps left damage. Of 112,165 rows, 72,686 are kept.
+- Dropped repeated replies (3,507), replies under 300 characters (4,763), replies that end mid-sentence (2,285), and rows with an email, link or phone number in the reply (1,635) or the patient message (86), plus 631 empty or cut-off patient messages.
+- The anonymiser replaced every word containing "dr" with "Chat Doctor." ("irritable bowel syn Chat Doctor." for syndrome). The lost words cannot be recovered, so the 26,572 replies with this damage were dropped.
+- Removed sentences that name the service, three garbled openings left by the anonymiser (4,507 replies), and "my name is [name]" from 1,466 patient messages.
+- Split 80/10/10 at random, grouped on the patient message: train 58,147, validation 7,270, test 7,269.
+
+**PubMedQA**
+- The authors' official 500-row test set is our test set, so results are comparable with the PubMedQA leaderboard. The other 500 expert rows are split 450/50 into train and validation, keeping the yes/no/maybe balance.
+- `input` is the abstract without its conclusion, one paragraph per line with its section label; `output` is the decision ("Yes.", "No." or "Maybe.") followed by the authors' conclusion.
+- **Artificial rows (train only).** `pqa_artificial` was made by rule from article titles, with no language model: a statement title becomes a question, and the label is "no" when the title's verb is negated. Checked that none of its 211,269 papers are in the expert set, tidied the spacing left by the conversion in 31,725 questions ("( PCOS )" to "(PCOS)"), dropped repeated questions, then kept all 15,107 "no" rows and a random 15,107 "yes" rows: a balanced pool of 30,214. Each training run samples its own subset from the pool. Validation and test stay expert-labelled.
+
+**MedQA USMLE**
+- The official test set (1,273) is kept as it is; 10% of the official train becomes validation, stratified on Step 1 vs Step 2&3: train 9,160, validation 1,018.
+- No rows dropped. Questions that mention an image are kept, as in published text-only results.
+- Same format as MedMCQA: "The correct answer is [option text]."
+
+**Merge and checks**
+- Every text field is normalised (Unicode NFKC, invisible soft hyphens removed, Cyrillic look-alike letters mapped to Latin, escape codes such as "\u00a0" written out as text turned back into the character).
+- The notebook stops before pushing unless all checks pass: exact columns, no empty fields, no question in two splits (within or across datasets), no leftover damage from any cleaning step, expected test sizes, and validation and test identical to the version already published.
+
+| Dataset | Train | Validation | Test |
+|---|---:|---:|---:|
+| MedQUAD | 13,125 | 1,636 | 1,584 |
+| MedMCQA | 146,226 | 16,248 | 4,126 |
+| ChatDoctor | 58,147 | 7,270 | 7,269 |
+| PubMedQA | 30,664 (450 expert + 30,214 artificial) | 50 | 500 |
+| MedQA USMLE | 9,160 | 1,018 | 1,273 |
+| **Total** | **257,322** | **26,222** | **14,752** |
+
+The dataset is published on the Hugging Face Hub as [`PrajwalS21/medical-qa-sft-dataset`](https://huggingface.co/datasets/PrajwalS21/medical-qa-sft-dataset), with a dataset card (sources, licences, processing and checks) kept in [`dataset_card/README.md`](dataset_card/README.md). Train is published in full; the training mix is built when training.
+
 ## Repository Structure
 
 ```
@@ -57,6 +89,8 @@ smollm2-medical-sft/
 │   ├── 01d_data_exploration_pubmedqa.ipynb
 │   ├── 01e_data_exploration_medqa_usmle.ipynb
 │   └── 02_data_preprocessing.ipynb
+├── dataset_card/
+│   └── README.md
 ├── configs/
 ├── src/
 ├── results/
@@ -90,4 +124,4 @@ Data exploration and preprocessing are done locally (VS Code + venv). GPU-depend
 
 ## Status
 
-Data exploration is complete for all five datasets, each with a further analysis section (duplicates, damaged text, token lengths). Preprocessing is complete for MedQUAD and MedMCQA; ChatDoctor, PubMedQA and MedQA USMLE are in progress.
+Data exploration is complete for all five datasets, each with a further analysis section (duplicates, damaged text, token lengths). Preprocessing is complete for all five datasets, and the merged dataset is published on the Hugging Face Hub.
