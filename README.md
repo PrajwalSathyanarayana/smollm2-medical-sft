@@ -11,7 +11,7 @@ Fine-tuning a 360M-parameter language model on a mixed medical Q&A corpus using 
 - **Base model:** `HuggingFaceTB/SmolLM2-360M` (base pretrained checkpoint, not instruction-tuned)
 - **Method:** Full Supervised Fine-Tuning, with all weights updated (no LoRA/QLoRA; the model fits comfortably in T4 VRAM at ~0.72GB in fp16)
 - **Training format:** Alpaca-style schema (`instruction` / `input` / `output`)
-- **Evaluation:** ROUGE (1, 2, L) against the base model and Mistral-7B (base and instruct)
+- **Evaluation:** two fine-tuned variants (natural and temperature-balanced data mix) compared with the base model and Mistral-7B (base and instruct) on the held-out test set, using ROUGE, accuracy and other standard metrics
 
 ## Training Corpus
 
