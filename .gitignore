@@ -4,6 +4,9 @@ data/
 *.json
 *.jsonl
 !configs/*.json
+# Per-run training results (small summaries only; weights stay on the Hub)
+!results/03/**/summary.json
+!results/03/**/log_history.json
 .vscode/
 
 # Model artifacts — too large for GitHub, live on HuggingFace Hub instead
